@@ -1,0 +1,674 @@
+'use strict';
+// Pantalla de la app: conecta los botones y campos con la lógica (logica.js).
+
+const $ = id => document.getElementById(id);
+
+let estado = cargarEstado();
+let tabActual = 'tab-mp';
+let tipoEgreso = 'empleado';
+let versionDatos = 0;               // sube cada vez que cambia algo
+let ticketVersion = -1;             // versión con la que se dibujó la imagen
+let ticketArchivo = null;           // imagen lista para compartir
+let preguntadoPara = null;          // para preguntar una sola vez por cambio de turno
+let preguntando = false;
+let eventoInstalar = null;
+const filasBillete = {};
+
+const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const instalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+const cajeroDe = c => (c.cajero || estado.config.cajero || '').trim();
+
+// ---------- Avisos ----------
+
+let timerToast = null;
+function toast(texto, ms = 2600) {
+  const t = $('toast');
+  t.textContent = texto;
+  t.hidden = false;
+  clearTimeout(timerToast);
+  timerToast = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+function avisoCampo(el, texto) {
+  el.classList.remove('error');
+  void el.offsetWidth; // reinicia la animación
+  el.classList.add('error');
+  setTimeout(() => el.classList.remove('error'), 700);
+  if (texto) toast(texto);
+}
+
+function vibrar() {
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+
+/** Ventana con botones. Devuelve el "valor" del botón tocado. */
+function preguntar(titulo, texto, botones) {
+  return new Promise(resolver => {
+    $('modalTitulo').textContent = titulo;
+    $('modalTexto').textContent = texto;
+    const cont = $('modalBotones');
+    cont.innerHTML = '';
+    for (const b of botones) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'btn ' + (b.clase || 'btn-sec');
+      el.textContent = b.texto;
+      el.onclick = () => { $('modal').hidden = true; resolver(b.valor); };
+      cont.appendChild(el);
+    }
+    $('modal').hidden = false;
+  });
+}
+
+const confirmarBorrar = (titulo, texto) => preguntar(titulo, texto, [
+  { texto: 'Borrar', valor: true, clase: 'btn-peligro-lleno' },
+  { texto: 'Cancelar', valor: false },
+]);
+
+// ---------- Campos que solo aceptan números ----------
+
+const leerMonto = el => { const d = el.value.replace(/\D/g, ''); return d ? parseInt(d, 10) : null; };
+
+/** Campo de plata: solo dígitos, se muestra con puntos de miles mientras escribís. */
+function campoMonto(el, alCambiar) {
+  el.addEventListener('input', () => {
+    const original = el.value;
+    if (/[^\d.\s$]/.test(original)) avisoCampo(el, 'Acá van solo números (sin centavos)');
+    const digitos = original.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 10);
+    const nuevo = digitos ? fmtNum(parseInt(digitos, 10)) : '';
+    if (nuevo !== original) el.value = nuevo;
+    if (alCambiar) alCambiar(leerMonto(el));
+  });
+}
+
+function mostrarMonto(el, valor) {
+  el.value = valor ? fmtNum(valor) : '';
+}
+
+// ---------- Guardado y redibujo ----------
+
+function cambio() {
+  versionDatos++;
+  if (!guardarEstado(estado)) toast('⚠ No se pudo guardar en el celular');
+  renderTodo();
+}
+
+function renderTodo() {
+  const c = estado.actual;
+  const k = calcular(c);
+  renderTurno();
+  renderResumen(k);
+  renderTransferencias(c, k);
+  renderEgresos(c, k);
+  renderCaja(c, k);
+  if (tabActual === 'tab-enviar') renderEnviar();
+}
+
+function renderTurno() {
+  const c = estado.actual;
+  const t = TURNOS[c.turno];
+  $('turno').textContent = `Turno ${t.nombre} · ${t.rango} · ${ddmm(c.fecha)}`;
+  $('avisoTurno').hidden = !terminoElTurno(c, new Date());
+}
+
+function renderResumen(k) {
+  $('resMP').textContent = plata(k.totalMP);
+  $('resEfectivo').textContent = k.efectivo === null ? '—' : plata(k.efectivo);
+  $('resEgresos').textContent = plata(k.egresos);
+  $('resTotal').textContent = k.total === null ? '—' : plata(k.total);
+}
+
+function renderTransferencias(c, k) {
+  const ul = $('listaMP');
+  ul.innerHTML = '';
+  if (c.transferencias.length === 0) {
+    ul.innerHTML = '<li class="vacio">Todavía no hay transferencias.<br>Escribí el monto arriba y tocá Agregar.</li>';
+  }
+  for (let i = c.transferencias.length - 1; i >= 0; i--) { // la última arriba
+    const t = c.transferencias[i];
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="hora">${hora(t.hora)}</span><span class="monto">${plata(t.monto)}</span>` +
+      `<button class="quitar" type="button" data-i="${i}" aria-label="Borrar">✕</button>`;
+    ul.appendChild(li);
+  }
+  $('cantMP').textContent = k.cantMP === 0 ? '' :
+    `${k.cantMP} ${k.cantMP === 1 ? 'transferencia' : 'transferencias'} · ${plata(k.totalMP)}`;
+  $('btnDeshacerMP').hidden = k.cantMP === 0;
+}
+
+function renderEgresos(c, k) {
+  const ul = $('listaEg');
+  ul.innerHTML = '';
+  if (c.egresos.length === 0) ul.innerHTML = '<li class="vacio">Sin pagos ni gastos por ahora.</li>';
+  c.egresos.forEach((e, i) => {
+    const li = document.createElement('li');
+    const etiqueta = document.createElement('span');
+    etiqueta.className = 'etiqueta' + (e.tipo === 'empleado' ? ' empleado' : '');
+    etiqueta.textContent = e.tipo === 'empleado' ? 'Empleado' : 'Gasto';
+    const detalle = document.createElement('span');
+    detalle.className = 'detalle';
+    detalle.textContent = e.detalle;
+    const monto = document.createElement('span');
+    monto.className = 'monto';
+    monto.textContent = plata(e.monto);
+    const quitar = document.createElement('button');
+    quitar.className = 'quitar'; quitar.type = 'button'; quitar.dataset.i = i;
+    quitar.setAttribute('aria-label', 'Borrar'); quitar.textContent = '✕';
+    li.append(etiqueta, detalle, monto, quitar);
+    ul.appendChild(li);
+  });
+  $('cantEg').textContent = c.egresos.length === 0 ? '' :
+    `Empleados ${plata(k.pagos)} · Gastos ${plata(k.gastos)} · Total ${plata(k.egresos)}`;
+}
+
+function renderCaja(c, k) {
+  for (const v of DENOMINACIONES) {
+    const f = filasBillete[v];
+    const n = c.billetes[v] || 0;
+    f.sub.textContent = '= ' + plata(v * n);
+    if (document.activeElement !== f.input) f.input.value = n ? String(n) : '';
+  }
+  $('totalCaja').textContent = plata(k.contado || 0);
+
+  const comp = $('comparacion');
+  comp.className = 'comparacion';
+  if (c.registradora === null) {
+    comp.textContent = 'Cargá el total de la registradora para comparar';
+  } else if (k.diferencia === null) {
+    comp.textContent = 'Contá los billetes para poder comparar';
+  } else if (k.diferencia === 0) {
+    comp.classList.add('ok'); comp.textContent = '✓ Coincide con la registradora';
+  } else if (k.diferencia < 0) {
+    comp.classList.add('falta'); comp.textContent = `✗ Faltan ${plata(-k.diferencia)}`;
+  } else {
+    comp.classList.add('sobra'); comp.textContent = `⚠ Sobran ${plata(k.diferencia)}`;
+  }
+}
+
+/** Dibuja la imagen del ticket y la deja lista para compartir. */
+async function renderEnviar() {
+  const c = estado.actual;
+  const k = calcular(c);
+  $('textoCorto').textContent = mensajeCorto(c, k, cajeroDe(c));
+  $('avisoEnviar').hidden = k.hayConteo;
+  if (ticketVersion === versionDatos && ticketArchivo) return;
+
+  const version = versionDatos;
+  $('btnCompartir').disabled = true;
+  const { url, archivo } = await armarImagen(c);
+  if (version !== versionDatos) return; // cambió algo mientras se dibujaba
+  $('imgTicket').src = url;
+  ticketArchivo = archivo;
+  ticketVersion = version;
+  $('btnCompartir').disabled = false;
+}
+
+async function armarImagen(c) {
+  const canvas = Ticket.generar(c, calcular(c), cajeroDe(c));
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const archivo = new File([blob], `cierre-${c.fecha}-${c.turno}.png`, { type: 'image/png' });
+  return { url: canvas.toDataURL('image/png'), archivo };
+}
+
+// ---------- Pestañas ----------
+
+function mostrarTab(id) {
+  tabActual = id;
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('activa', s.id === id));
+  document.querySelectorAll('.pestanas button').forEach(b => b.classList.toggle('activa', b.dataset.tab === id));
+  window.scrollTo(0, 0);
+  if (id === 'tab-enviar') renderEnviar();
+}
+
+// ---------- Transferencias ----------
+
+function agregarTransferencia() {
+  const el = $('inMontoMP');
+  const monto = leerMonto(el);
+  if (!monto) {
+    avisoCampo(el, 'Escribí el monto de la transferencia');
+    el.focus();
+    return;
+  }
+  estado.actual.transferencias.push({ hora: new Date().toISOString(), monto });
+  el.value = '';
+  el.focus();
+  vibrar();
+  cambio();
+  toast(`✓ Transferencia de ${plata(monto)} agregada`);
+}
+
+async function borrarTransferencia(i) {
+  const t = estado.actual.transferencias[i];
+  if (!t) return;
+  if (!await confirmarBorrar('¿Borrar la transferencia?', `${plata(t.monto)} de las ${hora(t.hora)}`)) return;
+  estado.actual.transferencias.splice(i, 1);
+  cambio();
+}
+
+function deshacerTransferencia() {
+  const t = estado.actual.transferencias.pop();
+  if (!t) return;
+  cambio();
+  toast(`↶ Se quitó la transferencia de ${plata(t.monto)}`);
+}
+
+// ---------- Pagos y gastos ----------
+
+function elegirTipoEgreso(tipo) {
+  tipoEgreso = tipo;
+  const empleado = tipo === 'empleado';
+  $('segEmpleado').classList.toggle('activo', empleado);
+  $('segGasto').classList.toggle('activo', !empleado);
+  $('lblDetalle').textContent = empleado ? 'Nombre del empleado' : '¿En qué se gastó?';
+  $('inDetalle').placeholder = empleado ? 'Ej: Juan' : 'Ej: bolsas, flete, limpieza';
+  const lista = empleado ? estado.config.empleados : estado.config.conceptos;
+  const dl = $('sugerencias');
+  dl.innerHTML = '';
+  for (const s of lista) {
+    const o = document.createElement('option');
+    o.value = s;
+    dl.appendChild(o);
+  }
+}
+
+function agregarEgreso() {
+  const detalle = $('inDetalle').value.trim();
+  const monto = leerMonto($('inMontoEg'));
+  if (!detalle) {
+    avisoCampo($('inDetalle'), tipoEgreso === 'empleado' ? 'Falta el nombre del empleado' : 'Falta decir en qué se gastó');
+    $('inDetalle').focus();
+    return;
+  }
+  if (!monto) {
+    avisoCampo($('inMontoEg'), 'Falta el monto');
+    $('inMontoEg').focus();
+    return;
+  }
+  estado.actual.egresos.push({ tipo: tipoEgreso, detalle, monto });
+
+  // Recordar para sugerirlo la próxima vez
+  const lista = tipoEgreso === 'empleado' ? estado.config.empleados : estado.config.conceptos;
+  if (!lista.some(x => x.toLowerCase() === detalle.toLowerCase())) lista.push(detalle);
+
+  $('inDetalle').value = '';
+  $('inMontoEg').value = '';
+  $('inDetalle').blur();
+  $('inMontoEg').blur();
+  elegirTipoEgreso(tipoEgreso);
+  vibrar();
+  cambio();
+  toast(`✓ ${tipoEgreso === 'empleado' ? 'Pago a' : 'Gasto:'} ${detalle} por ${plata(monto)}`);
+}
+
+async function borrarEgreso(i) {
+  const e = estado.actual.egresos[i];
+  if (!e) return;
+  if (!await confirmarBorrar('¿Borrar?', `${e.detalle}: ${plata(e.monto)}`)) return;
+  estado.actual.egresos.splice(i, 1);
+  cambio();
+}
+
+// ---------- Contar la caja ----------
+
+function armarBilletes() {
+  const cont = $('billetes');
+  for (const v of DENOMINACIONES) {
+    const fila = document.createElement('div');
+    fila.className = 'billete';
+    fila.style.setProperty('--c', COLORES_BILLETE[v] || '#5a646e');
+    fila.innerHTML =
+      `<button type="button" class="chip" aria-label="Sumar un billete de ${plata(v)}">` +
+      `<span class="valor">${plata(v)}</span><span class="sub">= $ 0</span></button>` +
+      `<div class="stepper">` +
+      `<button type="button" class="menos" aria-label="Sacar un billete de ${plata(v)}">−</button>` +
+      `<input inputmode="numeric" autocomplete="off" placeholder="0" enterkeyhint="next" aria-label="Cantidad de billetes de ${plata(v)}">` +
+      `<button type="button" class="mas" aria-label="Sumar un billete de ${plata(v)}">+</button>` +
+      `</div>`;
+    const input = fila.querySelector('input');
+    const sumar = n => {
+      const nuevo = Math.max(0, Math.min(9999, (estado.actual.billetes[v] || 0) + n));
+      estado.actual.billetes[v] = nuevo;
+      input.value = nuevo ? String(nuevo) : '';
+      vibrar();
+      cambio();
+    };
+    fila.querySelector('.chip').addEventListener('click', () => sumar(1));
+    fila.querySelector('.mas').addEventListener('click', () => sumar(1));
+    fila.querySelector('.menos').addEventListener('click', () => sumar(-1));
+    input.addEventListener('input', () => {
+      const original = input.value;
+      if (/\D/.test(original)) avisoCampo(input, 'Poné cuántos billetes hay (solo números)');
+      const d = original.replace(/\D/g, '').slice(0, 4);
+      if (d !== original) input.value = d;
+      estado.actual.billetes[v] = d ? parseInt(d, 10) : 0;
+      cambio();
+    });
+    input.addEventListener('focus', () => input.select());
+    filasBillete[v] = { input, sub: fila.querySelector('.sub') };
+    cont.appendChild(fila);
+  }
+}
+
+async function volverAContar() {
+  const c = estado.actual;
+  if (!calcular(c).hayConteo) return;
+  if (!await confirmarBorrar('¿Volver a contar?', 'Se borran las cantidades de billetes y los sueltos.')) return;
+  c.billetes = {};
+  c.sueltos = 0;
+  $('inSueltos').value = '';
+  cambio();
+}
+
+// ---------- Turnos ----------
+
+/**
+ * Se fija si cambió el turno según la hora.
+ * Si no se cargó nada, pasa al turno nuevo solo. Si hay datos, pregunta una vez.
+ */
+async function verificarTurno() {
+  if (preguntando) return;
+  const c = estado.actual;
+  const ahora = new Date();
+  renderTurno();
+  if (!terminoElTurno(c, ahora)) return;
+
+  if (estaVacio(c)) {
+    c.turno = turnoDe(ahora);
+    c.fecha = fechaDelTurno(ahora);
+    cambio();
+    toast(`Arrancó el turno ${TURNOS[c.turno].nombre}`);
+    return;
+  }
+
+  if (preguntadoPara === c.id) return;
+  preguntadoPara = c.id;
+  preguntando = true;
+  const empezar = await preguntar('Cambió el turno',
+    `Terminó el turno ${TURNOS[c.turno].nombre} del ${ddmm(c.fecha)}. ` +
+    `Ahora es turno ${TURNOS[turnoDe(ahora)].nombre}.\n\n¿Ya le mandaste el cierre a la jefa?`,
+    [
+      { texto: 'Sí, empezar el turno nuevo', valor: true, clase: 'btn-primario' },
+      { texto: 'No, sigo con este para mandarlo', valor: false },
+    ]);
+  preguntando = false;
+  if (empezar) terminarTurno(false);
+}
+
+async function terminarTurno(preguntarAntes) {
+  if (preguntarAntes) {
+    const ok = await preguntar('¿Terminar el turno?',
+      'El cierre se guarda en "Cierres anteriores" (⚙) y empezás de cero.\n\nAcordate de mandarlo por WhatsApp antes.',
+      [
+        { texto: 'Terminar turno', valor: true, clase: 'btn-primario' },
+        { texto: 'Cancelar', valor: false },
+      ]);
+    if (!ok) return;
+  }
+  const c = estado.actual;
+  if (!estaVacio(c)) {
+    estado.historial.unshift(Object.assign({}, c, { cajero: cajeroDe(c), cerradoEn: new Date().toISOString() }));
+    estado.historial = estado.historial.slice(0, MAX_HISTORIAL);
+  }
+  estado.actual = nuevoCierre(new Date(), estado.config.cajero);
+  cargarFormulario();
+  cambio();
+  mostrarTab('tab-mp');
+  toast(`Turno nuevo: ${TURNOS[estado.actual.turno].nombre}`);
+}
+
+// ---------- Compartir por WhatsApp ----------
+
+async function compartir(c, archivo) {
+  const texto = mensajeCorto(c, calcular(c), cajeroDe(c));
+
+  if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
+    // En iPhone, WhatsApp a veces manda solo el texto si van juntos:
+    // mandamos la imagen sola y dejamos el texto copiado para pegarlo.
+    const datos = esIOS ? { files: [archivo] } : { files: [archivo], text: texto };
+    if (esIOS) copiar(texto, false);
+    try {
+      await navigator.share(datos);
+      if (esIOS) toast('El texto quedó copiado: si querés, pegalo en el chat', 4000);
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return; // la persona cerró el menú
+    }
+  }
+
+  // Plan B (computadora o celular viejo): bajar la imagen y abrir el chat con el texto.
+  if (archivo) descargar(archivo);
+  const numero = normalizarTelefono(estado.config.numeroJefa) || '';
+  window.open(`https://wa.me/${numero}?text=${encodeURIComponent(texto)}`, '_blank');
+  toast('Se guardó la imagen: en WhatsApp adjuntala con el clip 📎', 6000);
+}
+
+function descargar(archivo) {
+  const url = URL.createObjectURL(archivo);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = archivo.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function copiar(texto, avisar = true) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch (err) {
+    const t = document.createElement('textarea');
+    t.value = texto;
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+  if (avisar) toast('✓ Texto copiado');
+}
+
+// ---------- Ajustes e historial ----------
+
+function abrirAjustes(bienvenida) {
+  $('ajustesBienvenida').hidden = !bienvenida;
+  $('inNombre').value = estado.config.cajero;
+  $('inNumero').value = estado.config.numeroJefa;
+  mostrarEstadoNumero();
+  renderHistorial();
+  $('ajustes').hidden = false;
+  if (bienvenida) setTimeout(() => $('inNombre').focus(), 50);
+}
+
+function mostrarEstadoNumero() {
+  const el = $('estadoNumero');
+  const texto = estado.config.numeroJefa;
+  if (!texto) {
+    el.textContent = 'Solo se usa si tu celular no puede compartir la imagen.';
+    el.style.color = '';
+  } else if (normalizarTelefono(texto)) {
+    el.textContent = '✓ +54 9 ' + normalizarTelefono(texto).slice(3);
+    el.style.color = 'var(--efectivo)';
+  } else {
+    el.textContent = '✗ Número incompleto: código de área + número, sin 0 ni 15';
+    el.style.color = 'var(--egreso)';
+  }
+}
+
+function renderHistorial() {
+  const ul = $('listaHistorial');
+  ul.innerHTML = '';
+  if (estado.historial.length === 0) {
+    ul.innerHTML = '<li class="vacio">Cuando termines un turno, aparece acá.</li>';
+    return;
+  }
+  estado.historial.forEach((c, i) => {
+    const k = calcular(c);
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.i = i;
+    const det = document.createElement('span');
+    det.className = 'detalle';
+    det.textContent = `${diaLargo(c.fecha).split(' ')[0]} ${ddmm(c.fecha)} · ${TURNOS[c.turno].nombre}`;
+    const sub = document.createElement('small');
+    sub.textContent = c.cajero || '';
+    det.appendChild(sub);
+    const monto = document.createElement('span');
+    monto.className = 'monto';
+    monto.textContent = k.total === null ? '—' : plata(k.total);
+    b.append(det, monto);
+    li.appendChild(b);
+    ul.appendChild(li);
+  });
+}
+
+let visorArchivo = null;
+let visorCierre = null;
+
+async function abrirVisor(i) {
+  visorCierre = estado.historial[i];
+  if (!visorCierre) return;
+  visorArchivo = null;
+  $('btnCompartirVisor').disabled = true;
+  $('imgVisor').removeAttribute('src');
+  $('visor').hidden = false;
+  const { url, archivo } = await armarImagen(visorCierre);
+  $('imgVisor').src = url;
+  visorArchivo = archivo;
+  $('btnCompartirVisor').disabled = false;
+}
+
+// ---------- Instalar en el celular ----------
+
+function mostrarInstalar() {
+  let oculto = false;
+  try { oculto = localStorage.getItem('ocultar-instalar') === '1'; } catch (err) { /* nada */ }
+  if (instalada || oculto) return;
+  $('instalarTexto').innerHTML = esIOS
+    ? '📲 <b>Instalala en tu iPhone:</b> en Safari tocá <b>Compartir</b> (el cuadrado con la flecha) y después <b>Agregar a inicio</b>.'
+    : eventoInstalar
+      ? '📲 <b>Instalá la app</b> para abrirla como cualquier otra, aunque no tengas internet.'
+      : '📲 <b>Instalala:</b> en el menú ⋮ del navegador tocá <b>Instalar app</b> o <b>Agregar a pantalla principal</b>.';
+  $('btnInstalar').hidden = !eventoInstalar;
+  $('instalar').hidden = false;
+}
+
+// ---------- Arranque ----------
+
+function cargarFormulario() {
+  const c = estado.actual;
+  mostrarMonto($('inCajaInicial'), c.cajaInicial);
+  mostrarMonto($('inSueltos'), c.sueltos);
+  mostrarMonto($('inRegistradora'), c.registradora);
+  $('inMontoMP').value = '';
+  for (const v of DENOMINACIONES) filasBillete[v].input.value = c.billetes[v] ? String(c.billetes[v]) : '';
+}
+
+function conectar() {
+  // Pestañas
+  document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => mostrarTab(b.dataset.tab)));
+
+  // Transferencias
+  campoMonto($('inMontoMP'));
+  $('inMontoMP').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarTransferencia(); } });
+  $('btnAgregarMP').addEventListener('click', agregarTransferencia);
+  $('btnDeshacerMP').addEventListener('click', deshacerTransferencia);
+  $('listaMP').addEventListener('click', e => {
+    const b = e.target.closest('.quitar');
+    if (b) borrarTransferencia(Number(b.dataset.i));
+  });
+
+  // Pagos y gastos
+  $('segEmpleado').addEventListener('click', () => elegirTipoEgreso('empleado'));
+  $('segGasto').addEventListener('click', () => elegirTipoEgreso('gasto'));
+  $('inDetalle').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('inMontoEg').focus(); } });
+  campoMonto($('inMontoEg'));
+  $('inMontoEg').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarEgreso(); } });
+  $('btnAgregarEg').addEventListener('click', agregarEgreso);
+  $('listaEg').addEventListener('click', e => {
+    const b = e.target.closest('.quitar');
+    if (b) borrarEgreso(Number(b.dataset.i));
+  });
+
+  // Caja
+  armarBilletes();
+  campoMonto($('inCajaInicial'), v => { estado.actual.cajaInicial = v || 0; cambio(); });
+  campoMonto($('inSueltos'), v => { estado.actual.sueltos = v || 0; cambio(); });
+  campoMonto($('inRegistradora'), v => { estado.actual.registradora = v; cambio(); });
+  $('btnRecontar').addEventListener('click', volverAContar);
+
+  // Enviar
+  $('btnCompartir').addEventListener('click', () => compartir(estado.actual, ticketArchivo));
+  $('btnCopiarTexto').addEventListener('click', () => copiar(mensajeCorto(estado.actual, calcular(estado.actual), cajeroDe(estado.actual))));
+  $('btnGuardarImagen').addEventListener('click', () => { if (ticketArchivo) descargar(ticketArchivo); });
+  $('btnIrACaja').addEventListener('click', () => mostrarTab('tab-caja'));
+  $('btnTerminar').addEventListener('click', () => terminarTurno(true));
+  $('btnAvisoTerminar').addEventListener('click', () => terminarTurno(true));
+
+  // Ajustes
+  $('btnAjustes').addEventListener('click', () => abrirAjustes(false));
+  $('btnCerrarAjustes').addEventListener('click', () => { $('ajustes').hidden = true; });
+  $('inNombre').addEventListener('input', () => {
+    estado.config.cajero = $('inNombre').value.trim();
+    estado.actual.cajero = estado.config.cajero;
+    cambio();
+  });
+  $('inNombre').addEventListener('keydown', e => { if (e.key === 'Enter') $('inNombre').blur(); });
+  $('inNumero').addEventListener('input', () => {
+    const el = $('inNumero');
+    if (/\D/.test(el.value)) avisoCampo(el, 'Solo números, sin espacios ni guiones');
+    el.value = el.value.replace(/\D/g, '').slice(0, 15);
+    estado.config.numeroJefa = el.value;
+    mostrarEstadoNumero();
+    guardarEstado(estado);
+  });
+  $('listaHistorial').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]');
+    if (b) abrirVisor(Number(b.dataset.i));
+  });
+  $('btnCompartirVisor').addEventListener('click', () => compartir(visorCierre, visorArchivo));
+  $('btnCerrarVisor').addEventListener('click', () => { $('visor').hidden = true; });
+
+  // Instalar
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); eventoInstalar = e; mostrarInstalar(); });
+  $('btnInstalar').addEventListener('click', async () => {
+    if (!eventoInstalar) return;
+    eventoInstalar.prompt();
+    await eventoInstalar.userChoice;
+    eventoInstalar = null;
+    $('instalar').hidden = true;
+  });
+  $('btnOcultarInstalar').addEventListener('click', () => {
+    $('instalar').hidden = true;
+    try { localStorage.setItem('ocultar-instalar', '1'); } catch (err) { /* nada */ }
+  });
+
+  // Turno: revisar cada 30 segundos y cada vez que se vuelve a abrir la app
+  setInterval(verificarTurno, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarTurno(); });
+}
+
+function iniciar() {
+  conectar();
+  elegirTipoEgreso('empleado');
+  cargarFormulario();
+  renderTodo();
+  mostrarInstalar();
+  verificarTurno();
+  if (!estado.config.cajero) abrirAjustes(true);
+
+  // Pedir que el celular no borre los datos
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  // Funcionar sin internet
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+iniciar();

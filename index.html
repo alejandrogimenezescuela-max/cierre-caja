@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14532d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Cierre Caja">
+  <meta name="description" content="Cierre de caja de la verdulería: transferencias, gastos, conteo de billetes y envío por WhatsApp.">
+  <title>Cierre de Caja</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+  <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+  <!-- Encabezado: turno (automático) y totales -->
+  <header class="barra">
+    <div class="barra-fila">
+      <div class="barra-titulo">
+        <h1>Cierre de Caja</h1>
+        <div id="turno" class="turno"></div>
+      </div>
+      <button id="btnAjustes" class="icono" type="button" aria-label="Ajustes e historial">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+    <div id="avisoTurno" class="aviso-turno" hidden>
+      <span>⚠ Este turno ya terminó</span>
+      <button id="btnAvisoTerminar" type="button">Terminar turno</button>
+    </div>
+    <div class="mini">
+      <div><span class="rotulo">MP</span><b id="resMP"></b></div>
+      <div><span class="rotulo">Efectivo</span><b id="resEfectivo"></b></div>
+      <div><span class="rotulo">Gastos</span><b id="resEgresos"></b></div>
+      <div class="mini-total"><span class="rotulo">Total</span><b id="resTotal"></b></div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Transferencias -->
+    <section id="tab-mp" class="tab activa" aria-label="Transferencias">
+      <div id="instalar" class="instalar" hidden>
+        <p id="instalarTexto"></p>
+        <div class="instalar-botones">
+          <button id="btnInstalar" class="btn btn-primario chico" type="button" hidden>Instalar</button>
+          <button id="btnOcultarInstalar" class="link" type="button">Ahora no</button>
+        </div>
+      </div>
+
+      <h2>Transferencias <small>Mercado Pago</small></h2>
+      <div class="tarjeta">
+        <label for="inMontoMP">Monto de la transferencia</label>
+        <input id="inMontoMP" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
+        <button id="btnAgregarMP" class="btn btn-mp" type="button">Agregar transferencia</button>
+      </div>
+      <div class="lista-cabecera">
+        <span id="cantMP"></span>
+        <button id="btnDeshacerMP" class="link" type="button">↶ Deshacer la última</button>
+      </div>
+      <ul id="listaMP" class="lista"></ul>
+    </section>
+
+    <!-- 2. Pagos y gastos -->
+    <section id="tab-gastos" class="tab" aria-label="Pagos y gastos">
+      <h2>Pagos y gastos <small>lo que sale de la caja</small></h2>
+      <div class="tarjeta">
+        <div class="segmentado">
+          <button id="segEmpleado" class="activo" type="button">Pago a empleado</button>
+          <button id="segGasto" type="button">Gasto</button>
+        </div>
+        <label id="lblDetalle" for="inDetalle">Nombre del empleado</label>
+        <input id="inDetalle" list="sugerencias" autocomplete="off" placeholder="Ej: Juan" enterkeyhint="next">
+        <datalist id="sugerencias"></datalist>
+        <label for="inMontoEg">Monto</label>
+        <div class="fila">
+          <input id="inMontoEg" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
+          <button id="btnAgregarEg" class="btn btn-eg" type="button">Agregar</button>
+        </div>
+      </div>
+      <div class="lista-cabecera"><span id="cantEg"></span></div>
+      <ul id="listaEg" class="lista"></ul>
+    </section>
+
+    <!-- 3. Contar la caja -->
+    <section id="tab-caja" class="tab" aria-label="Contar la caja">
+      <h2>Contar la caja</h2>
+      <div class="tarjeta">
+        <label for="inCajaInicial">Caja inicial <small>(el cambio con el que arrancaste)</small></label>
+        <input id="inCajaInicial" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+      </div>
+      <div class="tarjeta">
+        <div class="rotulo-tarjeta">Billetes <small>tocá + por cada billete o escribí cuántos hay</small></div>
+        <div id="billetes"></div>
+        <label for="inSueltos">Sueltos y monedas</label>
+        <input id="inSueltos" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+        <div class="total-caja">Total en caja: <strong id="totalCaja">$ 0</strong></div>
+        <button id="btnRecontar" class="btn btn-sec" type="button">Volver a contar (todo en 0)</button>
+      </div>
+      <div class="tarjeta">
+        <label for="inRegistradora">Total del turno según la registradora <small>(efectivo + MP)</small></label>
+        <input id="inRegistradora" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+        <div id="comparacion" class="comparacion"></div>
+      </div>
+    </section>
+
+    <!-- 4. Enviar -->
+    <section id="tab-enviar" class="tab" aria-label="Enviar a la jefa">
+      <h2>Enviar a la jefa</h2>
+      <div id="avisoEnviar" class="aviso" hidden>
+        Todavía no contaste la caja, así que el efectivo y el total salen vacíos.
+        <button id="btnIrACaja" class="link" type="button">Ir a contar →</button>
+      </div>
+      <img id="imgTicket" class="ticket" alt="Imagen del cierre de caja">
+      <button id="btnCompartir" class="btn btn-wa" type="button">Mandar por WhatsApp</button>
+      <p class="ayuda">Se abre el menú de compartir: elegí <b>WhatsApp</b> y el chat de la jefa.</p>
+      <div class="fila">
+        <button id="btnCopiarTexto" class="btn btn-sec" type="button">Copiar texto</button>
+        <button id="btnGuardarImagen" class="btn btn-sec" type="button">Guardar imagen</button>
+      </div>
+      <div class="tarjeta separada">
+        <div class="rotulo-tarjeta">Texto que va con la imagen</div>
+        <pre id="textoCorto" class="burbuja"></pre>
+      </div>
+      <button id="btnTerminar" class="btn btn-peligro" type="button">Terminar turno</button>
+    </section>
+  </main>
+
+  <!-- Pestañas de abajo -->
+  <nav class="pestanas">
+    <button data-tab="tab-mp" class="activa" type="button">
+      <span class="pill"><svg viewBox="0 0 24 24"><path d="M4 7h14l-3-3M20 17H6l3 3"/></svg></span>Transferencias
+    </button>
+    <button data-tab="tab-gastos" type="button">
+      <span class="pill"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg></span>Gastos
+    </button>
+    <button data-tab="tab-caja" type="button">
+      <span class="pill"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span>Caja
+    </button>
+    <button data-tab="tab-enviar" type="button">
+      <span class="pill"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></span>Enviar
+    </button>
+  </nav>
+
+  <!-- Ajustes e historial -->
+  <div id="ajustes" class="modal" hidden>
+    <div class="modal-caja">
+      <h3>Ajustes</h3>
+      <p id="ajustesBienvenida" class="ayuda-izq" hidden>¡Hola! Poné tu nombre para que salga en los cierres.</p>
+      <label for="inNombre">Tu nombre</label>
+      <input id="inNombre" autocomplete="name" placeholder="Ej: Ale" enterkeyhint="done">
+      <label for="inNumero">WhatsApp de la jefa <small>(opcional)</small></label>
+      <input id="inNumero" inputmode="numeric" autocomplete="off" placeholder="Ej: 1122334455 (sin 0 ni 15)">
+      <p id="estadoNumero" class="ayuda-izq">Solo se usa si tu celular no puede compartir la imagen.</p>
+
+      <div class="rotulo-tarjeta">Cierres anteriores</div>
+      <ul id="listaHistorial" class="lista historial"></ul>
+
+      <div class="modal-botones">
+        <button id="btnCerrarAjustes" class="btn btn-primario" type="button">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ver un cierre anterior -->
+  <div id="visor" class="modal" hidden>
+    <div class="modal-caja">
+      <img id="imgVisor" class="ticket" alt="Cierre anterior">
+      <div class="modal-botones">
+        <button id="btnCompartirVisor" class="btn btn-wa" type="button">Mandar por WhatsApp</button>
+        <button id="btnCerrarVisor" class="btn btn-sec" type="button">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preguntas (Sí / No) -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-caja" role="alertdialog" aria-labelledby="modalTitulo">
+      <h3 id="modalTitulo"></h3>
+      <p id="modalTexto"></p>
+      <div id="modalBotones" class="modal-botones"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="logica.js"></script>
+  <script src="ticket.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
