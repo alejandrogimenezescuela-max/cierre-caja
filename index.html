@@ -127,12 +127,81 @@
       </div>
       <button id="btnTerminar" class="btn btn-peligro" type="button">Terminar turno</button>
     </section>
+
+    <!-- 5. Facturero -->
+    <section id="tab-factura" class="tab" aria-label="Facturero">
+      <div class="titulo-fila">
+        <h2>Factura</h2>
+        <button id="btnNuevaFactura" class="btn btn-sec chico" type="button">+ Nueva factura</button>
+      </div>
+
+      <div class="tarjeta">
+        <div class="fila">
+          <div class="campo">
+            <label for="facFecha">Fecha</label>
+            <input id="facFecha" type="date">
+          </div>
+        </div>
+        <label for="facCliente">Cliente</label>
+        <input id="facCliente" list="facClientes" autocomplete="off" placeholder="Nombre del cliente" enterkeyhint="next">
+        <datalist id="facClientes"></datalist>
+        <label for="facDomicilio">Domicilio <small>(opcional)</small></label>
+        <input id="facDomicilio" autocomplete="off" placeholder="Calle y número" enterkeyhint="next">
+        <label for="facTelefono">WhatsApp del cliente <small>(opcional)</small></label>
+        <input id="facTelefono" inputmode="numeric" autocomplete="off" placeholder="Ej: 3794123456 (sin 0 ni 15)">
+      </div>
+
+      <div class="tarjeta">
+        <div class="rotulo-tarjeta">Agregar producto</div>
+        <div class="fila">
+          <div class="campo">
+            <label for="facCantidad">Cantidad</label>
+            <input id="facCantidad" inputmode="decimal" autocomplete="off" placeholder="1" enterkeyhint="next">
+          </div>
+          <div class="campo">
+            <label>Se vende por</label>
+            <div class="segmentado alto">
+              <button id="facUnidadU" class="activo" type="button">Unidad</button>
+              <button id="facUnidadKg" type="button">Kilo</button>
+            </div>
+          </div>
+        </div>
+        <label for="facProducto">Producto</label>
+        <input id="facProducto" list="facProductos" autocomplete="off" placeholder="Ej: Papa" enterkeyhint="next">
+        <datalist id="facProductos"></datalist>
+        <div class="fila">
+          <div class="campo">
+            <label id="lblFacPrecio" for="facPrecio">Precio x unidad</label>
+            <input id="facPrecio" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
+          </div>
+          <div class="campo">
+            <label for="facImporte">Importe</label>
+            <input id="facImporte" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
+          </div>
+        </div>
+        <button id="btnFacAgregar" class="btn btn-primario espacio" type="button">Agregar a la factura</button>
+      </div>
+
+      <ul id="facItems" class="lista"></ul>
+      <div class="total-factura">TOTAL <strong id="facTotal">$ 0</strong></div>
+
+      <img id="facImagen" class="ticket" alt="Vista de la factura">
+      <button id="btnFacCompartir" class="btn btn-wa" type="button">Mandar al cliente por WhatsApp</button>
+      <p class="ayuda">Se abre el menú de compartir: elegí <b>WhatsApp</b> y el chat del cliente.</p>
+      <div class="fila">
+        <button id="btnFacCopiar" class="btn btn-sec" type="button">Copiar texto</button>
+        <button id="btnFacGuardar" class="btn btn-sec" type="button">Guardar imagen</button>
+      </div>
+
+      <div class="rotulo-tarjeta separada">Facturas anteriores</div>
+      <ul id="facHistorial" class="lista historial"></ul>
+    </section>
   </main>
 
   <!-- Pestañas de abajo -->
   <nav class="pestanas">
     <button data-tab="tab-mp" class="activa" type="button">
-      <span class="pill"><svg viewBox="0 0 24 24"><path d="M4 7h14l-3-3M20 17H6l3 3"/></svg></span>Transferencias
+      <span class="pill"><svg viewBox="0 0 24 24"><path d="M4 7h14l-3-3M20 17H6l3 3"/></svg></span>MP
     </button>
     <button data-tab="tab-gastos" type="button">
       <span class="pill"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg></span>Gastos
@@ -142,6 +211,9 @@
     </button>
     <button data-tab="tab-enviar" type="button">
       <span class="pill"><svg viewBox="0 0 24 24"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></span>Enviar
+    </button>
+    <button data-tab="tab-factura" type="button">
+      <span class="pill"><svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg></span>Factura
     </button>
   </nav>
 
@@ -155,6 +227,11 @@
       <label for="inNumero">WhatsApp de la jefa <small>(opcional)</small></label>
       <input id="inNumero" inputmode="numeric" autocomplete="off" placeholder="Ej: 1122334455 (sin 0 ni 15)">
       <p id="estadoNumero" class="ayuda-izq">Solo se usa si tu celular no puede compartir la imagen.</p>
+
+      <div class="rotulo-tarjeta">Datos del negocio <small>(salen en las facturas)</small></div>
+      <input id="negRubro" autocomplete="off" placeholder="VERDULERÍA Y FRUTERÍA" aria-label="Rubro">
+      <input id="negNombre" class="espacio-arriba" autocomplete="off" placeholder="LA ELY" aria-label="Nombre del negocio">
+      <input id="negTelefono" class="espacio-arriba" autocomplete="off" placeholder="3794-971427" aria-label="Teléfono del negocio">
 
       <div class="rotulo-tarjeta">Cierres anteriores</div>
       <ul id="listaHistorial" class="lista historial"></ul>
@@ -189,6 +266,8 @@
 
   <script src="logica.js"></script>
   <script src="ticket.js"></script>
+  <script src="factura.js"></script>
   <script src="app.js"></script>
+  <script src="facturero.js"></script>
 </body>
 </html>

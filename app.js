@@ -218,8 +218,10 @@ function mostrarTab(id) {
   tabActual = id;
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('activa', s.id === id));
   document.querySelectorAll('.pestanas button').forEach(b => b.classList.toggle('activa', b.dataset.tab === id));
+  document.body.classList.toggle('modo-factura', id === 'tab-factura');
   window.scrollTo(0, 0);
   if (id === 'tab-enviar') renderEnviar();
+  if (id === 'tab-factura' && typeof renderFactura === 'function') renderFactura();
 }
 
 // ---------- Transferencias ----------
@@ -421,9 +423,15 @@ async function terminarTurno(preguntarAntes) {
 
 // ---------- Compartir por WhatsApp ----------
 
-async function compartir(c, archivo) {
-  const texto = mensajeCorto(c, calcular(c), cajeroDe(c));
+function compartirCierre(c, archivo) {
+  return compartirArchivo(archivo, mensajeCorto(c, calcular(c), cajeroDe(c)), estado.config.numeroJefa);
+}
 
+/**
+ * Abre el menú "Compartir" del celular con la imagen (y el texto).
+ * Si el celular no puede, baja la imagen y abre WhatsApp con el texto para ese número.
+ */
+async function compartirArchivo(archivo, texto, telefono) {
   if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
     // En iPhone, WhatsApp a veces manda solo el texto si van juntos:
     // mandamos la imagen sola y dejamos el texto copiado para pegarlo.
@@ -440,7 +448,7 @@ async function compartir(c, archivo) {
 
   // Plan B (computadora o celular viejo): bajar la imagen y abrir el chat con el texto.
   if (archivo) descargar(archivo);
-  const numero = normalizarTelefono(estado.config.numeroJefa) || '';
+  const numero = normalizarTelefono(telefono) || '';
   window.open(`https://wa.me/${numero}?text=${encodeURIComponent(texto)}`, '_blank');
   toast('Se guardó la imagen: en WhatsApp adjuntala con el clip 📎', 6000);
 }
@@ -527,20 +535,25 @@ function renderHistorial() {
   });
 }
 
-let visorArchivo = null;
-let visorCierre = null;
+// Visor: muestra una imagen ya hecha (cierre o factura anterior) para volver a mandarla.
+let visor = { archivo: null, texto: '', telefono: '' };
 
-async function abrirVisor(i) {
-  visorCierre = estado.historial[i];
-  if (!visorCierre) return;
-  visorArchivo = null;
+async function abrirVisor(canvas, nombreArchivo, texto, telefono) {
+  visor = { archivo: null, texto, telefono };
   $('btnCompartirVisor').disabled = true;
-  $('imgVisor').removeAttribute('src');
+  $('imgVisor').src = canvas.toDataURL('image/png');
   $('visor').hidden = false;
-  const { url, archivo } = await armarImagen(visorCierre);
-  $('imgVisor').src = url;
-  visorArchivo = archivo;
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  visor.archivo = new File([blob], nombreArchivo, { type: 'image/png' });
   $('btnCompartirVisor').disabled = false;
+}
+
+function abrirCierreAnterior(i) {
+  const c = estado.historial[i];
+  if (!c) return;
+  const k = calcular(c);
+  abrirVisor(Ticket.generar(c, k, cajeroDe(c)), `cierre-${c.fecha}-${c.turno}.png`,
+    mensajeCorto(c, k, cajeroDe(c)), estado.config.numeroJefa);
 }
 
 // ---------- Instalar en el celular ----------
@@ -603,7 +616,7 @@ function conectar() {
   $('btnRecontar').addEventListener('click', volverAContar);
 
   // Enviar
-  $('btnCompartir').addEventListener('click', () => compartir(estado.actual, ticketArchivo));
+  $('btnCompartir').addEventListener('click', () => compartirCierre(estado.actual, ticketArchivo));
   $('btnCopiarTexto').addEventListener('click', () => copiar(mensajeCorto(estado.actual, calcular(estado.actual), cajeroDe(estado.actual))));
   $('btnGuardarImagen').addEventListener('click', () => { if (ticketArchivo) descargar(ticketArchivo); });
   $('btnIrACaja').addEventListener('click', () => mostrarTab('tab-caja'));
@@ -629,9 +642,9 @@ function conectar() {
   });
   $('listaHistorial').addEventListener('click', e => {
     const b = e.target.closest('button[data-i]');
-    if (b) abrirVisor(Number(b.dataset.i));
+    if (b) abrirCierreAnterior(Number(b.dataset.i));
   });
-  $('btnCompartirVisor').addEventListener('click', () => compartir(visorCierre, visorArchivo));
+  $('btnCompartirVisor').addEventListener('click', () => compartirArchivo(visor.archivo, visor.texto, visor.telefono));
   $('btnCerrarVisor').addEventListener('click', () => { $('visor').hidden = true; });
 
   // Instalar

@@ -193,9 +193,30 @@ input.error { border-color: var(--egreso); background: #fee2e2; animation: sacud
 
 /* ---------- Pestañas ---------- */
 
+/* ---------- Facturero ---------- */
+
+.modo-factura .mini, .modo-factura .aviso-turno { display: none !important; }
+.titulo-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.titulo-fila h2 { margin-bottom: 12px; }
+.titulo-fila .btn { margin-bottom: 8px; }
+.campo { flex: 1; min-width: 0; }
+.fila > .campo > label { margin-top: 14px; }
+.tarjeta > .fila:first-child > .campo > label, .rotulo-tarjeta + .fila > .campo > label { margin-top: 0; }
+.segmentado.alto button { min-height: 42px; }
+.espacio { margin-top: 14px; }
+.espacio-arriba { margin-top: 8px; }
+.rotulo-tarjeta.separada { margin-top: 22px; }
+.lista .cant { flex: none; min-width: 40px; color: #1d3b9a; font-weight: 700; }
+.total-factura {
+  display: flex; align-items: baseline; justify-content: flex-end; gap: 14px;
+  margin: 12px 0 14px; padding: 14px 16px; border-radius: var(--radio);
+  background: #fff; border: 1px solid var(--borde); font-size: 20px; font-weight: 800; color: #27272a;
+}
+.total-factura strong { font-size: 28px; color: #1d3b9a; }
+
 .pestanas {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: #fff; border-top: 1px solid var(--borde);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -203,7 +224,7 @@ input.error { border-color: var(--egreso); background: #fee2e2; animation: sacud
   height: var(--alto-nav); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   border: 0; background: none; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--suave); cursor: pointer;
 }
-.pestanas .pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 999px; }
+.pestanas .pill { display: grid; place-items: center; width: 52px; height: 30px; border-radius: 999px; }
 .pestanas svg { width: 23px; height: 23px; }
 .pestanas button.activa { color: var(--primario); }
 .pestanas button.activa .pill { background: var(--primario-claro); }
