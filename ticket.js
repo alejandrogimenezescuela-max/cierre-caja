@@ -103,6 +103,9 @@ const Ticket = (() => {
     }
 
     fila(`Mercado Pago  (${k.cantMP} transf.)`, plata(k.totalMP), 21, C.mp);
+    if (k.subioMP !== null) {
+      fila(`      Saldo MP: ${plata(c.mpInicial)} → ${plata(c.mpFinal)}`, `subió ${plata(k.subioMP)}`, 18, C.suave, C.suave);
+    }
     fila('Efectivo', k.efectivo !== null ? plata(k.efectivo) : 'sin contar', 21, C.efectivo);
 
     if (c.registradora !== null) {

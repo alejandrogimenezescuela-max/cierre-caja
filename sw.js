@@ -2,7 +2,7 @@
 // Service worker: guarda la app en el celular para que abra sin internet.
 // Cuando cambies algún archivo, subí el número de VERSION para que todos reciban la actualización.
 
-const VERSION = 'cierre-caja-v2';
+const VERSION = 'cierre-caja-v3';
 const ARCHIVOS = [
   './',
   'index.html',

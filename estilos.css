@@ -205,6 +205,7 @@ input.error { border-color: var(--egreso); background: #fee2e2; animation: sacud
 .segmentado.alto button { min-height: 42px; }
 .espacio { margin-top: 14px; }
 .espacio-arriba { margin-top: 8px; }
+.lista + .tarjeta { margin-top: 14px; }
 .rotulo-tarjeta.separada { margin-top: 22px; }
 .lista .cant { flex: none; min-width: 40px; color: #1d3b9a; font-weight: 700; }
 .total-factura {

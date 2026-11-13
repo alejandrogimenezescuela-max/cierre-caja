@@ -74,6 +74,8 @@ function nuevoCierre(ahora, cajero) {
     billetes: {},         // { 20000: 3, ... }
     sueltos: 0,
     registradora: null,
+    mpInicial: null,      // saldo de Mercado Pago al empezar el turno
+    mpFinal: null,        // saldo de Mercado Pago al terminar
   };
 }
 
@@ -97,11 +99,17 @@ function calcular(c) {
   // Negativo = falta plata; positivo = sobra.
   const diferencia = total !== null && c.registradora !== null ? total - c.registradora : null;
 
-  return { totalMP, cantMP: c.transferencias.length, pagos, gastos, egresos, hayConteo, contado, efectivo, total, diferencia };
+  // Cuánto subió el saldo de MP en el turno (solo informativo).
+  const hayInicial = c.mpInicial !== null && c.mpInicial !== undefined;
+  const hayFinal = c.mpFinal !== null && c.mpFinal !== undefined;
+  const subioMP = hayInicial && hayFinal ? c.mpFinal - c.mpInicial : null;
+
+  return { subioMP, totalMP, cantMP: c.transferencias.length, pagos, gastos, egresos, hayConteo, contado, efectivo, total, diferencia };
 }
 
 function estaVacio(c) {
-  return c.transferencias.length === 0 && c.egresos.length === 0 && !calcular(c).hayConteo && c.registradora === null;
+  return c.transferencias.length === 0 && c.egresos.length === 0 && !calcular(c).hayConteo && c.registradora === null
+    && (c.mpInicial === null || c.mpInicial === undefined) && (c.mpFinal === null || c.mpFinal === undefined);
 }
 
 function textoDiferencia(k) {

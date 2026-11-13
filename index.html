@@ -53,6 +53,10 @@
 
       <h2>Transferencias <small>Mercado Pago</small></h2>
       <div class="tarjeta">
+        <label for="inMPInicial">Saldo de MP al empezar el turno</label>
+        <input id="inMPInicial" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+      </div>
+      <div class="tarjeta">
         <label for="inMontoMP">Monto de la transferencia</label>
         <input id="inMontoMP" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
         <button id="btnAgregarMP" class="btn btn-mp" type="button">Agregar transferencia</button>
@@ -62,6 +66,10 @@
         <button id="btnDeshacerMP" class="link" type="button">↶ Deshacer la última</button>
       </div>
       <ul id="listaMP" class="lista"></ul>
+      <div class="tarjeta">
+        <label for="inMPFinal">Saldo de MP al terminar el turno</label>
+        <input id="inMPFinal" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+      </div>
     </section>
 
     <!-- 2. Pagos y gastos -->

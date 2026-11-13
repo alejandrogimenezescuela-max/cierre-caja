@@ -138,6 +138,11 @@ function renderTransferencias(c, k) {
   $('btnDeshacerMP').hidden = k.cantMP === 0;
 }
 
+// Como mostrarMonto, pero un saldo de $ 0 se muestra (no es lo mismo que "no cargado").
+function mostrarSaldo(el, valor) {
+  el.value = valor === null || valor === undefined ? '' : fmtNum(valor);
+}
+
 function renderEgresos(c, k) {
   const ul = $('listaEg');
   ul.innerHTML = '';
@@ -578,6 +583,8 @@ function cargarFormulario() {
   mostrarMonto($('inCajaInicial'), c.cajaInicial);
   mostrarMonto($('inSueltos'), c.sueltos);
   mostrarMonto($('inRegistradora'), c.registradora);
+  mostrarSaldo($('inMPInicial'), c.mpInicial);
+  mostrarSaldo($('inMPFinal'), c.mpFinal);
   $('inMontoMP').value = '';
   for (const v of DENOMINACIONES) filasBillete[v].input.value = c.billetes[v] ? String(c.billetes[v]) : '';
 }
@@ -588,6 +595,8 @@ function conectar() {
 
   // Transferencias
   campoMonto($('inMontoMP'));
+  campoMonto($('inMPInicial'), v => { estado.actual.mpInicial = v; cambio(); });
+  campoMonto($('inMPFinal'), v => { estado.actual.mpFinal = v; cambio(); });
   $('inMontoMP').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarTransferencia(); } });
   $('btnAgregarMP').addEventListener('click', agregarTransferencia);
   $('btnDeshacerMP').addEventListener('click', deshacerTransferencia);
