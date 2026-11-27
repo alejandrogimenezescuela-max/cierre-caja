@@ -69,8 +69,8 @@ function nuevoCierre(ahora, cajero) {
     turno: turnoDe(ahora),
     cajero: cajero || '',
     cajaInicial: 0,
-    transferencias: [],   // { hora, monto }
     egresos: [],          // { tipo: 'empleado' | 'gasto', detalle, monto }
+    jefa: [],             // plata que la jefa saca o pone en la caja: { tipo: 'saco' | 'puso', monto, nota }
     billetes: {},         // { 20000: 3, ... }
     sueltos: 0,
     registradora: null,
@@ -82,33 +82,40 @@ function nuevoCierre(ahora, cajero) {
 /**
  * Todas las cuentas del cierre.
  * El efectivo no se anota venta por venta: sale de contar la caja.
- *   ventas en efectivo = plata contada + pagos y gastos − caja inicial
+ *   ventas en efectivo = plata contada + pagos y gastos + lo que sacó la jefa − lo que puso − caja inicial
  */
 function calcular(c) {
-  const totalMP = suma(c.transferencias.map(t => t.monto));
+  // Lo que entró por MP en el turno = saldo al terminar − saldo al empezar.
+  const hayInicial = c.mpInicial !== null && c.mpInicial !== undefined;
+  const hayFinal = c.mpFinal !== null && c.mpFinal !== undefined;
+  let totalMP = hayInicial && hayFinal ? c.mpFinal - c.mpInicial : null;
+  // Cierres viejos (de antes de este cambio) tenían la lista de transferencias.
+  if (totalMP === null && Array.isArray(c.transferencias) && c.transferencias.length > 0) {
+    totalMP = suma(c.transferencias.map(t => t.monto));
+  }
   const pagos = suma(c.egresos.filter(e => e.tipo === 'empleado').map(e => e.monto));
   const gastos = suma(c.egresos.filter(e => e.tipo === 'gasto').map(e => e.monto));
   const egresos = pagos + gastos;
+  const movJefa = Array.isArray(c.jefa) ? c.jefa : [];
+  const jefaSaco = suma(movJefa.filter(m => m.tipo === 'saco').map(m => m.monto));
+  const jefaPuso = suma(movJefa.filter(m => m.tipo === 'puso').map(m => m.monto));
 
   const hayConteo = DENOMINACIONES.some(v => (c.billetes[v] || 0) > 0) || c.sueltos > 0;
   const contado = hayConteo
     ? suma(DENOMINACIONES.map(v => v * (c.billetes[v] || 0))) + c.sueltos
     : null;
-  const efectivo = contado === null ? null : contado + egresos - c.cajaInicial;
-  const total = efectivo === null ? null : efectivo + totalMP;
+  const efectivo = contado === null ? null : contado + egresos + jefaSaco - jefaPuso - c.cajaInicial;
+  // Total en caja = billetes contados + lo que entró por MP.
+  const enCaja = contado === null || totalMP === null ? null : contado + totalMP;
+  const total = efectivo === null || totalMP === null ? null : efectivo + totalMP;
   // Negativo = falta plata; positivo = sobra.
   const diferencia = total !== null && c.registradora !== null ? total - c.registradora : null;
 
-  // Cuánto subió el saldo de MP en el turno (solo informativo).
-  const hayInicial = c.mpInicial !== null && c.mpInicial !== undefined;
-  const hayFinal = c.mpFinal !== null && c.mpFinal !== undefined;
-  const subioMP = hayInicial && hayFinal ? c.mpFinal - c.mpInicial : null;
-
-  return { subioMP, totalMP, cantMP: c.transferencias.length, pagos, gastos, egresos, hayConteo, contado, efectivo, total, diferencia };
+  return { hayInicial, hayFinal, totalMP, pagos, gastos, egresos, jefaSaco, jefaPuso, enCaja, hayConteo, contado, efectivo, total, diferencia };
 }
 
 function estaVacio(c) {
-  return c.transferencias.length === 0 && c.egresos.length === 0 && !calcular(c).hayConteo && c.registradora === null
+  return c.egresos.length === 0 && !(c.jefa && c.jefa.length) && !calcular(c).hayConteo && c.registradora === null
     && (c.mpInicial === null || c.mpInicial === undefined) && (c.mpFinal === null || c.mpFinal === undefined);
 }
 
@@ -120,19 +127,29 @@ function textoDiferencia(k) {
     : `Sobran ${plata(k.diferencia)} según la registradora`;
 }
 
+/** Qué falta cargar para tener el total (o null si está todo). */
+function queFalta(k) {
+  const falta = [];
+  if (k.efectivo === null) falta.push('contar la caja');
+  if (k.totalMP === null) falta.push(k.hayInicial ? 'el saldo de MP al terminar' : 'el saldo de MP al empezar');
+  return falta.length ? 'Falta ' + falta.join(' y ') : null;
+}
+
+const textoMP = k => k.totalMP === null ? 'falta el saldo' : plata(k.totalMP);
+
 /** Texto corto que acompaña la imagen. */
 function mensajeCorto(c, k, cajero) {
   const lineas = [];
   lineas.push(`🧾 *Cierre turno ${TURNOS[c.turno].nombre} ${ddmm(c.fecha)}*${cajero ? ` (${cajero})` : ''}`);
-  if (k.total !== null) {
-    lineas.push(`💰 *Total vendido: ${plata(k.total)}*`);
-    lineas.push(`📲 MP: ${plata(k.totalMP)}  ·  💵 Efectivo: ${plata(k.efectivo)}`);
-  } else {
-    lineas.push(`📲 MP: ${plata(k.totalMP)}  ·  💵 Efectivo: falta contar la caja`);
-  }
+  if (k.total !== null) lineas.push(`💰 *Total vendido: ${plata(k.total)}*`);
+  else lineas.push(`⚠️ ${queFalta(k)}`);
+  lineas.push(`📲 MP: ${textoMP(k)}  ·  💵 Efectivo: ${k.efectivo === null ? 'sin contar' : plata(k.efectivo)}`);
   const dif = textoDiferencia(k);
   if (dif) lineas.push(`${k.diferencia === 0 ? '✅' : '⚠️'} ${dif}`);
-  if (k.contado !== null) lineas.push(`🏦 En caja: ${plata(k.contado)}`);
+  if (k.jefaSaco) lineas.push(`👛 La jefa sacó: ${plata(k.jefaSaco)}`);
+  if (k.jefaPuso) lineas.push(`👛 La jefa puso: ${plata(k.jefaPuso)}`);
+  if (k.enCaja !== null) lineas.push(`🏦 En caja (efectivo + MP): ${plata(k.enCaja)}`);
+  else if (k.contado !== null) lineas.push(`🏦 Efectivo en caja: ${plata(k.contado)}`);
   return lineas.join('\n');
 }
 

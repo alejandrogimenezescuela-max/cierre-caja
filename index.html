@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Cierre Caja">
-  <meta name="description" content="Cierre de caja de la verdulería: transferencias, gastos, conteo de billetes y envío por WhatsApp.">
+  <meta name="description" content="Cierre de caja de la verdulería: saldo de Mercado Pago, gastos, conteo de billetes y envío por WhatsApp.">
   <title>Cierre de Caja</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="iconos/icono-192.png">
@@ -41,8 +41,8 @@
   </header>
 
   <main>
-    <!-- 1. Transferencias -->
-    <section id="tab-mp" class="tab activa" aria-label="Transferencias">
+    <!-- 1. Mercado Pago -->
+    <section id="tab-mp" class="tab activa" aria-label="Mercado Pago">
       <div id="instalar" class="instalar" hidden>
         <p id="instalarTexto"></p>
         <div class="instalar-botones">
@@ -51,24 +51,15 @@
         </div>
       </div>
 
-      <h2>Transferencias <small>Mercado Pago</small></h2>
+      <h2>Mercado Pago <small>saldo de la cuenta</small></h2>
       <div class="tarjeta">
         <label for="inMPInicial">Saldo de MP al empezar el turno</label>
-        <input id="inMPInicial" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+        <input id="inMPInicial" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0">
       </div>
-      <div class="tarjeta">
-        <label for="inMontoMP">Monto de la transferencia</label>
-        <input id="inMontoMP" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="done">
-        <button id="btnAgregarMP" class="btn btn-mp" type="button">Agregar transferencia</button>
-      </div>
-      <div class="lista-cabecera">
-        <span id="cantMP"></span>
-        <button id="btnDeshacerMP" class="link" type="button">↶ Deshacer la última</button>
-      </div>
-      <ul id="listaMP" class="lista"></ul>
       <div class="tarjeta">
         <label for="inMPFinal">Saldo de MP al terminar el turno</label>
-        <input id="inMPFinal" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+        <input id="inMPFinal" class="grande" inputmode="numeric" autocomplete="off" placeholder="$ 0">
+        <div id="resultadoMP" class="comparacion"></div>
       </div>
     </section>
 
@@ -91,6 +82,23 @@
       </div>
       <div class="lista-cabecera"><span id="cantEg"></span></div>
       <ul id="listaEg" class="lista"></ul>
+
+      <h2 class="espacio">Movimientos de la jefa <small>plata que saca o pone en la caja</small></h2>
+      <div class="tarjeta">
+        <div class="segmentado">
+          <button id="segSaco" class="activo" type="button">Sacó</button>
+          <button id="segPuso" type="button">Puso</button>
+        </div>
+        <label for="inMontoJefa">Monto</label>
+        <input id="inMontoJefa" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="next">
+        <label for="inNotaJefa">Nota <small>(opcional)</small></label>
+        <div class="fila">
+          <input id="inNotaJefa" autocomplete="off" placeholder="Ej: para el proveedor" enterkeyhint="done">
+          <button id="btnAgregarJefa" class="btn btn-eg" type="button">Agregar</button>
+        </div>
+      </div>
+      <div class="lista-cabecera"><span id="cantJefa"></span></div>
+      <ul id="listaJefa" class="lista"></ul>
     </section>
 
     <!-- 3. Contar la caja -->
@@ -105,7 +113,9 @@
         <div id="billetes"></div>
         <label for="inSueltos">Sueltos y monedas</label>
         <input id="inSueltos" inputmode="numeric" autocomplete="off" placeholder="$ 0">
-        <div class="total-caja">Total en caja: <strong id="totalCaja">$ 0</strong></div>
+        <div class="total-caja">Efectivo contado: <strong id="totalEfectivo">$ 0</strong></div>
+        <div class="total-caja">+ Mercado Pago: <strong id="totalCajaMP">—</strong></div>
+        <div class="total-caja">Total en caja: <strong id="totalCaja">—</strong></div>
         <button id="btnRecontar" class="btn btn-sec" type="button">Volver a contar (todo en 0)</button>
       </div>
       <div class="tarjeta">

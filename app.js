@@ -6,6 +6,7 @@ const $ = id => document.getElementById(id);
 let estado = cargarEstado();
 let tabActual = 'tab-mp';
 let tipoEgreso = 'empleado';
+let tipoJefa = 'saco';
 let versionDatos = 0;               // sube cada vez que cambia algo
 let ticketVersion = -1;             // versión con la que se dibujó la imagen
 let ticketArchivo = null;           // imagen lista para compartir
@@ -100,8 +101,9 @@ function renderTodo() {
   const k = calcular(c);
   renderTurno();
   renderResumen(k);
-  renderTransferencias(c, k);
+  renderMP(k);
   renderEgresos(c, k);
+  renderJefa(c, k);
   renderCaja(c, k);
   if (tabActual === 'tab-enviar') renderEnviar();
 }
@@ -114,31 +116,26 @@ function renderTurno() {
 }
 
 function renderResumen(k) {
-  $('resMP').textContent = plata(k.totalMP);
+  $('resMP').textContent = k.totalMP === null ? '—' : plata(k.totalMP);
   $('resEfectivo').textContent = k.efectivo === null ? '—' : plata(k.efectivo);
   $('resEgresos').textContent = plata(k.egresos);
   $('resTotal').textContent = k.total === null ? '—' : plata(k.total);
 }
 
-function renderTransferencias(c, k) {
-  const ul = $('listaMP');
-  ul.innerHTML = '';
-  if (c.transferencias.length === 0) {
-    ul.innerHTML = '<li class="vacio">Todavía no hay transferencias.<br>Escribí el monto arriba y tocá Agregar.</li>';
+function renderMP(k) {
+  const el = $('resultadoMP');
+  if (k.totalMP === null) {
+    el.className = 'comparacion';
+    el.textContent = k.hayInicial ? 'Al terminar el turno, cargá el saldo final' : 'Cargá el saldo de MP al empezar';
+  } else if (k.totalMP < 0) {
+    el.className = 'comparacion falta';
+    el.textContent = `⚠ El saldo bajó ${plata(-k.totalMP)}`;
+  } else {
+    el.className = 'comparacion ok';
+    el.textContent = `Entró por MP: ${plata(k.totalMP)}`;
   }
-  for (let i = c.transferencias.length - 1; i >= 0; i--) { // la última arriba
-    const t = c.transferencias[i];
-    const li = document.createElement('li');
-    li.innerHTML = `<span class="hora">${hora(t.hora)}</span><span class="monto">${plata(t.monto)}</span>` +
-      `<button class="quitar" type="button" data-i="${i}" aria-label="Borrar">✕</button>`;
-    ul.appendChild(li);
-  }
-  $('cantMP').textContent = k.cantMP === 0 ? '' :
-    `${k.cantMP} ${k.cantMP === 1 ? 'transferencia' : 'transferencias'} · ${plata(k.totalMP)}`;
-  $('btnDeshacerMP').hidden = k.cantMP === 0;
 }
 
-// Como mostrarMonto, pero un saldo de $ 0 se muestra (no es lo mismo que "no cargado").
 function mostrarSaldo(el, valor) {
   el.value = valor === null || valor === undefined ? '' : fmtNum(valor);
 }
@@ -168,6 +165,31 @@ function renderEgresos(c, k) {
     `Empleados ${plata(k.pagos)} · Gastos ${plata(k.gastos)} · Total ${plata(k.egresos)}`;
 }
 
+function renderJefa(c, k) {
+  const ul = $('listaJefa');
+  ul.innerHTML = '';
+  const lista = c.jefa || [];
+  if (lista.length === 0) ul.innerHTML = '<li class="vacio">La jefa no sacó ni puso plata.</li>';
+  lista.forEach((m, i) => {
+    const li = document.createElement('li');
+    const etiqueta = document.createElement('span');
+    etiqueta.className = 'etiqueta' + (m.tipo === 'puso' ? ' empleado' : '');
+    etiqueta.textContent = m.tipo === 'saco' ? 'Sacó' : 'Puso';
+    const detalle = document.createElement('span');
+    detalle.className = 'detalle';
+    detalle.textContent = m.nota || '';
+    const monto = document.createElement('span');
+    monto.className = 'monto';
+    monto.textContent = plata(m.monto);
+    const quitar = document.createElement('button');
+    quitar.className = 'quitar'; quitar.type = 'button'; quitar.dataset.i = i;
+    quitar.setAttribute('aria-label', 'Borrar'); quitar.textContent = '✕';
+    li.append(etiqueta, detalle, monto, quitar);
+    ul.appendChild(li);
+  });
+  $('cantJefa').textContent = lista.length === 0 ? '' : `Sacó ${plata(k.jefaSaco)} · Puso ${plata(k.jefaPuso)}`;
+}
+
 function renderCaja(c, k) {
   for (const v of DENOMINACIONES) {
     const f = filasBillete[v];
@@ -175,7 +197,9 @@ function renderCaja(c, k) {
     f.sub.textContent = '= ' + plata(v * n);
     if (document.activeElement !== f.input) f.input.value = n ? String(n) : '';
   }
-  $('totalCaja').textContent = plata(k.contado || 0);
+  $('totalEfectivo').textContent = plata(k.contado || 0);
+  $('totalCajaMP').textContent = k.totalMP === null ? 'falta el saldo' : plata(k.totalMP);
+  $('totalCaja').textContent = k.enCaja === null ? '—' : plata(k.enCaja);
 
   const comp = $('comparacion');
   comp.className = 'comparacion';
@@ -229,37 +253,39 @@ function mostrarTab(id) {
   if (id === 'tab-factura' && typeof renderFactura === 'function') renderFactura();
 }
 
-// ---------- Transferencias ----------
+// ---------- Movimientos de la jefa ----------
 
-function agregarTransferencia() {
-  const el = $('inMontoMP');
-  const monto = leerMonto(el);
+function elegirTipoJefa(tipo) {
+  tipoJefa = tipo;
+  $('segSaco').classList.toggle('activo', tipo === 'saco');
+  $('segPuso').classList.toggle('activo', tipo === 'puso');
+}
+
+function agregarJefa() {
+  const monto = leerMonto($('inMontoJefa'));
   if (!monto) {
-    avisoCampo(el, 'Escribí el monto de la transferencia');
-    el.focus();
+    avisoCampo($('inMontoJefa'), 'Falta el monto');
+    $('inMontoJefa').focus();
     return;
   }
-  estado.actual.transferencias.push({ hora: new Date().toISOString(), monto });
-  el.value = '';
-  el.focus();
+  const nota = $('inNotaJefa').value.trim();
+  if (!Array.isArray(estado.actual.jefa)) estado.actual.jefa = [];
+  estado.actual.jefa.push({ tipo: tipoJefa, monto, nota });
+  $('inMontoJefa').value = '';
+  $('inNotaJefa').value = '';
+  $('inMontoJefa').blur();
+  $('inNotaJefa').blur();
   vibrar();
   cambio();
-  toast(`✓ Transferencia de ${plata(monto)} agregada`);
+  toast(`✓ La jefa ${tipoJefa === 'saco' ? 'sacó' : 'puso'} ${plata(monto)}`);
 }
 
-async function borrarTransferencia(i) {
-  const t = estado.actual.transferencias[i];
-  if (!t) return;
-  if (!await confirmarBorrar('¿Borrar la transferencia?', `${plata(t.monto)} de las ${hora(t.hora)}`)) return;
-  estado.actual.transferencias.splice(i, 1);
+async function borrarJefa(i) {
+  const m = (estado.actual.jefa || [])[i];
+  if (!m) return;
+  if (!await confirmarBorrar('¿Borrar?', `${m.tipo === 'saco' ? 'Sacó' : 'Puso'} ${plata(m.monto)}`)) return;
+  estado.actual.jefa.splice(i, 1);
   cambio();
-}
-
-function deshacerTransferencia() {
-  const t = estado.actual.transferencias.pop();
-  if (!t) return;
-  cambio();
-  toast(`↶ Se quitó la transferencia de ${plata(t.monto)}`);
 }
 
 // ---------- Pagos y gastos ----------
@@ -585,7 +611,6 @@ function cargarFormulario() {
   mostrarMonto($('inRegistradora'), c.registradora);
   mostrarSaldo($('inMPInicial'), c.mpInicial);
   mostrarSaldo($('inMPFinal'), c.mpFinal);
-  $('inMontoMP').value = '';
   for (const v of DENOMINACIONES) filasBillete[v].input.value = c.billetes[v] ? String(c.billetes[v]) : '';
 }
 
@@ -593,16 +618,20 @@ function conectar() {
   // Pestañas
   document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => mostrarTab(b.dataset.tab)));
 
-  // Transferencias
-  campoMonto($('inMontoMP'));
+  // Mercado Pago
   campoMonto($('inMPInicial'), v => { estado.actual.mpInicial = v; cambio(); });
   campoMonto($('inMPFinal'), v => { estado.actual.mpFinal = v; cambio(); });
-  $('inMontoMP').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarTransferencia(); } });
-  $('btnAgregarMP').addEventListener('click', agregarTransferencia);
-  $('btnDeshacerMP').addEventListener('click', deshacerTransferencia);
-  $('listaMP').addEventListener('click', e => {
+
+  // Movimientos de la jefa
+  $('segSaco').addEventListener('click', () => elegirTipoJefa('saco'));
+  $('segPuso').addEventListener('click', () => elegirTipoJefa('puso'));
+  campoMonto($('inMontoJefa'));
+  $('inMontoJefa').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('inNotaJefa').focus(); } });
+  $('inNotaJefa').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarJefa(); } });
+  $('btnAgregarJefa').addEventListener('click', agregarJefa);
+  $('listaJefa').addEventListener('click', e => {
     const b = e.target.closest('.quitar');
-    if (b) borrarTransferencia(Number(b.dataset.i));
+    if (b) borrarJefa(Number(b.dataset.i));
   });
 
   // Pagos y gastos

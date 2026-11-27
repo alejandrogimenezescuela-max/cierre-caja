@@ -98,13 +98,13 @@ const Ticket = (() => {
       escribir(plata(k.total), MARGEN - 3, y, fuente(56, 800), C.texto);
       y += 82;
     } else {
-      escribir('Falta contar la caja', MARGEN, y + 6, fuente(24, 700), C.advertencia);
+      escribir(queFalta(k), MARGEN, y + 6, fuente(24, 700), C.advertencia);
       y += 52;
     }
 
-    fila(`Mercado Pago  (${k.cantMP} transf.)`, plata(k.totalMP), 21, C.mp);
-    if (k.subioMP !== null) {
-      fila(`      Saldo MP: ${plata(c.mpInicial)} → ${plata(c.mpFinal)}`, `subió ${plata(k.subioMP)}`, 18, C.suave, C.suave);
+    fila('Mercado Pago', textoMP(k), 21, C.mp);
+    if (k.hayInicial && k.hayFinal) {
+      fila(`      Saldo: ${plata(c.mpInicial)} → ${plata(c.mpFinal)}`, '', 18, C.suave, C.suave);
     }
     fila('Efectivo', k.efectivo !== null ? plata(k.efectivo) : 'sin contar', 21, C.efectivo);
 
@@ -124,7 +124,15 @@ const Ticket = (() => {
       fila('Total pagos y gastos', plata(k.egresos), 21, C.egreso, C.texto, 700);
     }
 
-    seccion('CAJA (EFECTIVO)');
+    const movJefa = c.jefa || [];
+    if (movJefa.length > 0) {
+      seccion('MOVIMIENTOS DE LA JEFA');
+      for (const m of movJefa)
+        fila((m.tipo === 'saco' ? 'Sacó' : 'Puso') + (m.nota ? `  (${m.nota})` : ''),
+          (m.tipo === 'saco' ? '− ' : '+ ') + plata(m.monto), 21, C.texto);
+    }
+
+    seccion('CAJA (EFECTIVO + MP)');
     fila('Caja inicial', plata(c.cajaInicial), 21, C.texto);
     if (k.contado !== null) {
       for (const v of DENOMINACIONES) {
@@ -132,10 +140,13 @@ const Ticket = (() => {
         if (n > 0) fila(`      ${n} × ${plata(v)}`, plata(v * n), 18, C.suave, C.suave);
       }
       if (c.sueltos > 0) fila('      Sueltos y monedas', plata(c.sueltos), 18, C.suave, C.suave);
-      fila('Total en caja', plata(k.contado), 21, C.caja, C.texto, 700);
+      fila('Efectivo en caja', plata(k.contado), 21, C.texto);
     } else {
-      fila('Total en caja', 'sin contar', 21, C.advertencia, C.texto, 700);
+      fila('Efectivo en caja', 'sin contar', 21, C.advertencia);
     }
+    fila('Mercado Pago (final − inicial)', textoMP(k), 21, C.texto);
+    fila('Total en caja', k.enCaja !== null ? plata(k.enCaja) : 'incompleto', 21,
+      k.enCaja !== null ? C.caja : C.advertencia, C.texto, 700);
 
     // Pie
     y += 18; linea(); y += 14;
