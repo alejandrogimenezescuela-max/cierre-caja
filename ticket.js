@@ -106,9 +106,6 @@ const Ticket = (() => {
     if (k.hayInicial && k.hayFinal) {
       fila(`      Saldo: ${plata(c.mpInicial)} → ${plata(c.mpFinal)}`, '', 18, C.suave, C.suave);
     }
-    for (const m of (c.jefa || []))
-      fila(`      La jefa ${m.tipo === 'saco' ? 'sacó' : 'puso'}` + (m.nota ? `  (${m.nota})` : ''),
-        plata(m.monto), 18, C.suave, C.suave);
     fila('Efectivo', k.efectivo !== null ? plata(k.efectivo) : 'sin contar', 21, C.efectivo);
 
     if (c.registradora !== null) {
@@ -125,6 +122,13 @@ const Ticket = (() => {
       for (const e of c.egresos)
         fila(e.tipo === 'empleado' ? `${e.detalle}  (empleado)` : e.detalle, plata(e.monto), 21, C.texto);
       fila('Total pagos y gastos', plata(k.egresos), 21, C.egreso, C.texto, 700);
+    }
+
+    const movJefa = c.jefa || [];
+    if (movJefa.length > 0) {
+      seccion('MOVIMIENTOS DE LA JEFA');
+      for (const m of movJefa)
+        fila(textoMovJefa(m) + (m.nota ? `  (${m.nota})` : ''), plata(m.monto), 21, C.texto);
     }
 
     seccion('CAJA (EFECTIVO + MP)');

@@ -13,8 +13,13 @@ const totalFactura = f => suma(f.items.map(i => i.importe));
 /** "1", "2", "4k", "1,5k" (como se escribe en el talonario). */
 function textoCantidad(item) {
   const n = item.cantidad.toLocaleString('es-AR', { maximumFractionDigits: 3 });
-  return item.unidad === 'kg' ? n + 'k' : n;
+  if (item.unidad === 'kg') return n + 'k';
+  if (item.unidad === 'g') return n + 'g';
+  return n;
 }
+
+/** Kilos que hay que cobrar: los gramos se pasan a kilos (el precio siempre es por kilo). */
+const kilosOUnidades = (cantidad, unidad) => unidad === 'g' ? cantidad / 1000 : cantidad;
 
 function nombreNegocio(neg) {
   const lindo = t => t.toLowerCase().replace(/(^|\s)(\S)/g, (m, esp, letra) => esp + letra.toUpperCase()).replace(/ Y /g, ' y ');

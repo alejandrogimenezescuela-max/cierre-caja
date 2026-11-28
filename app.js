@@ -7,6 +7,7 @@ let estado = cargarEstado();
 let tabActual = 'tab-mp';
 let tipoEgreso = 'empleado';
 let tipoJefa = 'saco';
+let origenJefa = 'caja';
 let versionDatos = 0;               // sube cada vez que cambia algo
 let ticketVersion = -1;             // versión con la que se dibujó la imagen
 let ticketArchivo = null;           // imagen lista para compartir
@@ -129,7 +130,7 @@ function renderMP(k) {
     el.textContent = k.hayInicial ? 'Al terminar el turno, cargá el saldo final' : 'Cargá el saldo de MP al empezar';
     return;
   }
-  const hayJefa = k.jefaSaco > 0 || k.jefaPuso > 0;
+  const hayJefa = k.jefaSacoMP > 0 || k.jefaPusoMP > 0;
   const saldo = k.saldoMP < 0 ? `El saldo bajó ${plata(-k.saldoMP)}` : `El saldo subió ${plata(k.saldoMP)}`;
   el.className = 'comparacion ' + (k.totalMP < 0 ? 'falta' : 'ok');
   el.textContent = hayJefa
@@ -170,12 +171,12 @@ function renderJefa(c, k) {
   const ul = $('listaJefa');
   ul.innerHTML = '';
   const lista = c.jefa || [];
-  if (lista.length === 0) ul.innerHTML = '<li class="vacio">La jefa no sacó ni puso plata en MP.</li>';
+  if (lista.length === 0) ul.innerHTML = '<li class="vacio">La jefa no sacó ni puso plata.</li>';
   lista.forEach((m, i) => {
     const li = document.createElement('li');
     const etiqueta = document.createElement('span');
     etiqueta.className = 'etiqueta' + (m.tipo === 'puso' ? ' empleado' : '');
-    etiqueta.textContent = m.tipo === 'saco' ? 'Sacó' : 'Puso';
+    etiqueta.textContent = textoMovJefa(m);
     const detalle = document.createElement('span');
     detalle.className = 'detalle';
     detalle.textContent = m.nota || '';
@@ -256,6 +257,12 @@ function mostrarTab(id) {
 
 // ---------- Movimientos de la jefa ----------
 
+function elegirOrigenJefa(origen) {
+  origenJefa = origen;
+  $('segOrigenCaja').classList.toggle('activo', origen === 'caja');
+  $('segOrigenMP').classList.toggle('activo', origen === 'mp');
+}
+
 function elegirTipoJefa(tipo) {
   tipoJefa = tipo;
   $('segSaco').classList.toggle('activo', tipo === 'saco');
@@ -271,20 +278,21 @@ function agregarJefa() {
   }
   const nota = $('inNotaJefa').value.trim();
   if (!Array.isArray(estado.actual.jefa)) estado.actual.jefa = [];
-  estado.actual.jefa.push({ tipo: tipoJefa, monto, nota });
+  const mov = { tipo: tipoJefa, origen: origenJefa, monto, nota };
+  estado.actual.jefa.push(mov);
   $('inMontoJefa').value = '';
   $('inNotaJefa').value = '';
   $('inMontoJefa').blur();
   $('inNotaJefa').blur();
   vibrar();
   cambio();
-  toast(`✓ La jefa ${tipoJefa === 'saco' ? 'sacó de MP' : 'puso en MP'} ${plata(monto)}`);
+  toast(`✓ ${textoMovJefa(mov)}: ${plata(monto)}`);
 }
 
 async function borrarJefa(i) {
   const m = (estado.actual.jefa || [])[i];
   if (!m) return;
-  if (!await confirmarBorrar('¿Borrar?', `${m.tipo === 'saco' ? 'Sacó' : 'Puso'} ${plata(m.monto)}`)) return;
+  if (!await confirmarBorrar('¿Borrar?', `${textoMovJefa(m)}: ${plata(m.monto)}`)) return;
   estado.actual.jefa.splice(i, 1);
   cambio();
 }
@@ -626,6 +634,8 @@ function conectar() {
   // Movimientos de la jefa
   $('segSaco').addEventListener('click', () => elegirTipoJefa('saco'));
   $('segPuso').addEventListener('click', () => elegirTipoJefa('puso'));
+  $('segOrigenCaja').addEventListener('click', () => elegirOrigenJefa('caja'));
+  $('segOrigenMP').addEventListener('click', () => elegirOrigenJefa('mp'));
   campoMonto($('inMontoJefa'));
   $('inMontoJefa').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('inNotaJefa').focus(); } });
   $('inNotaJefa').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); agregarJefa(); } });

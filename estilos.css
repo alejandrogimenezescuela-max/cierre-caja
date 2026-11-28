@@ -203,6 +203,8 @@ input.error { border-color: var(--egreso); background: #fee2e2; animation: sacud
 .fila > .campo > label { margin-top: 14px; }
 .tarjeta > .fila:first-child > .campo > label, .rotulo-tarjeta + .fila > .campo > label { margin-top: 0; }
 .segmentado.alto button { min-height: 42px; }
+.segmentado.tres { grid-template-columns: repeat(3, 1fr); }
+.segmentado.tres button { padding-left: 2px; padding-right: 2px; font-size: 14px; }
 .espacio { margin-top: 14px; }
 .espacio-arriba { margin-top: 8px; }
 .lista + .tarjeta { margin-top: 14px; }

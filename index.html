@@ -62,11 +62,16 @@
         <div id="resultadoMP" class="comparacion"></div>
       </div>
 
-      <h2 class="espacio">Movimientos de la jefa <small>plata que saca o pone en la cuenta de MP</small></h2>
+      <h2 class="espacio">Movimientos de la jefa <small>plata que saca o pone</small></h2>
       <div class="tarjeta">
         <div class="segmentado">
           <button id="segSaco" class="activo" type="button">Sacó</button>
           <button id="segPuso" type="button">Puso</button>
+        </div>
+        <label>¿De dónde?</label>
+        <div class="segmentado">
+          <button id="segOrigenCaja" class="activo" type="button">Caja (efectivo)</button>
+          <button id="segOrigenMP" type="button">Mercado Pago</button>
         </div>
         <label for="inMontoJefa">Monto</label>
         <input id="inMontoJefa" inputmode="numeric" autocomplete="off" placeholder="$ 0" enterkeyhint="next">
@@ -178,9 +183,10 @@
           </div>
           <div class="campo">
             <label>Se vende por</label>
-            <div class="segmentado alto">
+            <div class="segmentado alto tres">
               <button id="facUnidadU" class="activo" type="button">Unidad</button>
               <button id="facUnidadKg" type="button">Kilo</button>
+              <button id="facUnidadG" type="button">Gramos</button>
             </div>
           </div>
         </div>

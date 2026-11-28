@@ -2,7 +2,7 @@
 // Facturero: pantalla para armar la factura de un cliente y mandársela por WhatsApp.
 // Usa funciones de logica.js, factura.js y app.js.
 
-let facUnidad = 'u';             // 'u' = por unidad, 'kg' = por kilo
+let facUnidad = 'u';             // 'u' = por unidad, 'kg' = por kilo, 'g' = gramos (precio por kilo)
 let facVersion = 0;              // sube cada vez que cambia la factura
 let facImagenVersion = -1;
 let facArchivo = null;           // imagen lista para compartir
@@ -48,7 +48,9 @@ function elegirUnidad(unidad) {
   facUnidad = unidad;
   $('facUnidadU').classList.toggle('activo', unidad === 'u');
   $('facUnidadKg').classList.toggle('activo', unidad === 'kg');
-  $('lblFacPrecio').textContent = unidad === 'kg' ? 'Precio x kilo' : 'Precio x unidad';
+  $('facUnidadG').classList.toggle('activo', unidad === 'g');
+  $('lblFacPrecio').textContent = unidad === 'u' ? 'Precio x unidad' : 'Precio x kilo';
+  $('facCantidad').placeholder = unidad === 'g' ? 'Ej: 380' : '1';
   recalcularImporte();
 }
 
@@ -65,7 +67,7 @@ function recalcularImporte() {
   }
   const cantidad = $('facCantidad').value.trim() ? leerCantidad($('facCantidad')) : 1;
   if (cantidad) {
-    mostrarMonto($('facImporte'), Math.round(cantidad * precio));
+    mostrarMonto($('facImporte'), Math.round(kilosOUnidades(cantidad, facUnidad) * precio));
     importeAutomatico = true;
   }
 }
@@ -75,7 +77,8 @@ function completarProducto() {
   const p = estado.config.productos[$('facProducto').value.trim().toLowerCase()];
   if (!p) return;
   mostrarMonto($('facPrecio'), p.precio);
-  elegirUnidad(p.unidad);
+  // Si la última vez se vendió en gramos, el precio igual es por kilo: se deja en gramos.
+  elegirUnidad(p.unidad || 'u');
 }
 
 /** Si el cliente ya compró antes, completa domicilio y WhatsApp. */
@@ -89,7 +92,7 @@ function completarCliente() {
 
 // ---------- Productos de la factura ----------
 
-function agregarItem() {
+async function agregarItem() {
   const producto = $('facProducto').value.trim();
   if (!producto) {
     avisoCampo($('facProducto'), 'Falta el producto');
@@ -102,9 +105,22 @@ function agregarItem() {
     $('facCantidad').focus();
     return;
   }
+  // Más de 20 kilos casi seguro es un error: seguramente quisieron poner gramos.
+  if (facUnidad === 'kg' && cantidad > 20) {
+    const cant = cantidad.toLocaleString('es-AR', { maximumFractionDigits: 3 });
+    const eleccion = await preguntar(`¿${cant} kilos o ${cant} gramos?`,
+      `${cant} kilos es mucho. Si querías poner gramos, tocá "Son gramos".`, [
+        { texto: 'Son gramos', valor: 'g', clase: 'btn-primario' },
+        { texto: `Sí, ${cant} kilos`, valor: 'kg' },
+        { texto: 'Cancelar', valor: null },
+      ]);
+    if (!eleccion) return;
+    if (eleccion === 'g') { elegirUnidad('g'); importeAutomatico = true; recalcularImporte(); }
+  }
   const precio = leerMonto($('facPrecio'));
+  if (importeAutomatico) recalcularImporte(); // por si cambió la unidad
   let importe = leerMonto($('facImporte'));
-  if (!importe && precio) importe = Math.round(cantidad * precio);
+  if (!importe && precio) importe = Math.round(kilosOUnidades(cantidad, facUnidad) * precio);
   if (!importe) {
     avisoCampo($('facPrecio'), 'Poné el precio o el importe');
     $('facPrecio').focus();
@@ -309,6 +325,7 @@ function empezarFacturaNueva() {
   $('facCantidad').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('facProducto').focus(); } });
   $('facUnidadU').addEventListener('click', () => elegirUnidad('u'));
   $('facUnidadKg').addEventListener('click', () => elegirUnidad('kg'));
+  $('facUnidadG').addEventListener('click', () => elegirUnidad('g'));
   $('facProducto').addEventListener('input', completarProducto);
   $('facProducto').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('facPrecio').focus(); } });
   campoMonto($('facPrecio'), recalcularImporte);
