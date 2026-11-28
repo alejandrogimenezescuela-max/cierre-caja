@@ -82,16 +82,18 @@ function nuevoCierre(ahora, cajero) {
 /**
  * Todas las cuentas del cierre.
  * El efectivo no se anota venta por venta: sale de contar la caja.
- *   ventas en efectivo = plata contada + pagos y gastos + lo que sacó la jefa − lo que puso − caja inicial
+ *   ventas en efectivo = plata contada + pagos y gastos − caja inicial
+ * MP sale de los saldos de la cuenta, corregido por lo que movió la jefa:
+ *   ventas por MP = saldo final − saldo inicial + lo que sacó la jefa − lo que puso
  */
 function calcular(c) {
-  // Lo que entró por MP en el turno = saldo al terminar − saldo al empezar.
+  // Cuánto cambió el saldo de MP en el turno = saldo al terminar − saldo al empezar.
   const hayInicial = c.mpInicial !== null && c.mpInicial !== undefined;
   const hayFinal = c.mpFinal !== null && c.mpFinal !== undefined;
-  let totalMP = hayInicial && hayFinal ? c.mpFinal - c.mpInicial : null;
+  let saldoMP = hayInicial && hayFinal ? c.mpFinal - c.mpInicial : null;
   // Cierres viejos (de antes de este cambio) tenían la lista de transferencias.
-  if (totalMP === null && Array.isArray(c.transferencias) && c.transferencias.length > 0) {
-    totalMP = suma(c.transferencias.map(t => t.monto));
+  if (saldoMP === null && Array.isArray(c.transferencias) && c.transferencias.length > 0) {
+    saldoMP = suma(c.transferencias.map(t => t.monto));
   }
   const pagos = suma(c.egresos.filter(e => e.tipo === 'empleado').map(e => e.monto));
   const gastos = suma(c.egresos.filter(e => e.tipo === 'gasto').map(e => e.monto));
@@ -99,19 +101,20 @@ function calcular(c) {
   const movJefa = Array.isArray(c.jefa) ? c.jefa : [];
   const jefaSaco = suma(movJefa.filter(m => m.tipo === 'saco').map(m => m.monto));
   const jefaPuso = suma(movJefa.filter(m => m.tipo === 'puso').map(m => m.monto));
+  const totalMP = saldoMP === null ? null : saldoMP + jefaSaco - jefaPuso;
 
   const hayConteo = DENOMINACIONES.some(v => (c.billetes[v] || 0) > 0) || c.sueltos > 0;
   const contado = hayConteo
     ? suma(DENOMINACIONES.map(v => v * (c.billetes[v] || 0))) + c.sueltos
     : null;
-  const efectivo = contado === null ? null : contado + egresos + jefaSaco - jefaPuso - c.cajaInicial;
-  // Total en caja = billetes contados + lo que entró por MP.
-  const enCaja = contado === null || totalMP === null ? null : contado + totalMP;
+  const efectivo = contado === null ? null : contado + egresos - c.cajaInicial;
+  // Total en caja = billetes contados + lo que subió el saldo de MP (la plata que hay de verdad).
+  const enCaja = contado === null || saldoMP === null ? null : contado + saldoMP;
   const total = efectivo === null || totalMP === null ? null : efectivo + totalMP;
   // Negativo = falta plata; positivo = sobra.
   const diferencia = total !== null && c.registradora !== null ? total - c.registradora : null;
 
-  return { hayInicial, hayFinal, totalMP, pagos, gastos, egresos, jefaSaco, jefaPuso, enCaja, hayConteo, contado, efectivo, total, diferencia };
+  return { hayInicial, hayFinal, saldoMP, totalMP, pagos, gastos, egresos, jefaSaco, jefaPuso, enCaja, hayConteo, contado, efectivo, total, diferencia };
 }
 
 function estaVacio(c) {
@@ -136,6 +139,7 @@ function queFalta(k) {
 }
 
 const textoMP = k => k.totalMP === null ? 'falta el saldo' : plata(k.totalMP);
+const textoSaldoMP = k => k.saldoMP === null ? 'falta el saldo' : plata(k.saldoMP);
 
 /** Texto corto que acompaña la imagen. */
 function mensajeCorto(c, k, cajero) {
@@ -146,8 +150,8 @@ function mensajeCorto(c, k, cajero) {
   lineas.push(`📲 MP: ${textoMP(k)}  ·  💵 Efectivo: ${k.efectivo === null ? 'sin contar' : plata(k.efectivo)}`);
   const dif = textoDiferencia(k);
   if (dif) lineas.push(`${k.diferencia === 0 ? '✅' : '⚠️'} ${dif}`);
-  if (k.jefaSaco) lineas.push(`👛 La jefa sacó: ${plata(k.jefaSaco)}`);
-  if (k.jefaPuso) lineas.push(`👛 La jefa puso: ${plata(k.jefaPuso)}`);
+  if (k.jefaSaco) lineas.push(`👛 La jefa sacó de MP: ${plata(k.jefaSaco)}`);
+  if (k.jefaPuso) lineas.push(`👛 La jefa puso en MP: ${plata(k.jefaPuso)}`);
   if (k.enCaja !== null) lineas.push(`🏦 En caja (efectivo + MP): ${plata(k.enCaja)}`);
   else if (k.contado !== null) lineas.push(`🏦 Efectivo en caja: ${plata(k.contado)}`);
   return lineas.join('\n');

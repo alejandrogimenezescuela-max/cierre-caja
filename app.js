@@ -127,13 +127,14 @@ function renderMP(k) {
   if (k.totalMP === null) {
     el.className = 'comparacion';
     el.textContent = k.hayInicial ? 'Al terminar el turno, cargá el saldo final' : 'Cargá el saldo de MP al empezar';
-  } else if (k.totalMP < 0) {
-    el.className = 'comparacion falta';
-    el.textContent = `⚠ El saldo bajó ${plata(-k.totalMP)}`;
-  } else {
-    el.className = 'comparacion ok';
-    el.textContent = `Entró por MP: ${plata(k.totalMP)}`;
+    return;
   }
+  const hayJefa = k.jefaSaco > 0 || k.jefaPuso > 0;
+  const saldo = k.saldoMP < 0 ? `El saldo bajó ${plata(-k.saldoMP)}` : `El saldo subió ${plata(k.saldoMP)}`;
+  el.className = 'comparacion ' + (k.totalMP < 0 ? 'falta' : 'ok');
+  el.textContent = hayJefa
+    ? `${saldo} · Vendido por MP: ${plata(k.totalMP)}`
+    : (k.totalMP < 0 ? `⚠ ${saldo}` : `Entró por MP: ${plata(k.totalMP)}`);
 }
 
 function mostrarSaldo(el, valor) {
@@ -169,7 +170,7 @@ function renderJefa(c, k) {
   const ul = $('listaJefa');
   ul.innerHTML = '';
   const lista = c.jefa || [];
-  if (lista.length === 0) ul.innerHTML = '<li class="vacio">La jefa no sacó ni puso plata.</li>';
+  if (lista.length === 0) ul.innerHTML = '<li class="vacio">La jefa no sacó ni puso plata en MP.</li>';
   lista.forEach((m, i) => {
     const li = document.createElement('li');
     const etiqueta = document.createElement('span');
@@ -198,7 +199,7 @@ function renderCaja(c, k) {
     if (document.activeElement !== f.input) f.input.value = n ? String(n) : '';
   }
   $('totalEfectivo').textContent = plata(k.contado || 0);
-  $('totalCajaMP').textContent = k.totalMP === null ? 'falta el saldo' : plata(k.totalMP);
+  $('totalCajaMP').textContent = textoSaldoMP(k);
   $('totalCaja').textContent = k.enCaja === null ? '—' : plata(k.enCaja);
 
   const comp = $('comparacion');
@@ -277,7 +278,7 @@ function agregarJefa() {
   $('inNotaJefa').blur();
   vibrar();
   cambio();
-  toast(`✓ La jefa ${tipoJefa === 'saco' ? 'sacó' : 'puso'} ${plata(monto)}`);
+  toast(`✓ La jefa ${tipoJefa === 'saco' ? 'sacó de MP' : 'puso en MP'} ${plata(monto)}`);
 }
 
 async function borrarJefa(i) {
